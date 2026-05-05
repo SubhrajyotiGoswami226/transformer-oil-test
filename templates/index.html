@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Transformer Oil Testing</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:'Inter',sans-serif;}
+
+body{
+height:100vh;
+display:flex;
+align-items:center;
+justify-content:center;
+background:linear-gradient(135deg,#0f172a,#1e293b);
+color:white;
+}
+
+.container{
+width:380px;
+padding:25px;
+border-radius:16px;
+background:rgba(255,255,255,0.05);
+backdrop-filter:blur(12px);
+box-shadow:0 0 40px rgba(255, 204, 0, 0.3);
+text-align:center;
+transition:0.3s;
+}
+
+h2{margin-bottom:5px;}
+.subtitle{font-size:12px;opacity:0.7;margin-bottom:15px;}
+
+#status{font-size:12px;margin-bottom:10px;opacity:0.8;}
+
+select{
+width:100%;padding:10px;border-radius:8px;border:none;margin:10px 0;
+}
+
+.btn-group{display:flex;gap:10px;}
+
+button{
+flex:1;padding:12px;border-radius:8px;border:none;cursor:pointer;
+transition:0.2s;
+}
+button:active{transform:scale(0.95);}
+
+.collect{background:#3b82f6;color:white;}
+.result{background:#22c55e;color:white;}
+.history{background:linear-gradient(90deg,#7c3aed,#9333ea);color:white;margin-top:10px;width:100%;}
+
+/* OUTPUT */
+#output{
+margin-top:15px;padding:15px;border-radius:10px;
+background:rgba(255,255,255,0.08);
+min-height:60px;
+}
+
+.good{color:#22c55e;}
+.moderate{color:#facc15;}
+.bad{color:#ef4444;}
+
+.glow-good{box-shadow:0 0 25px #22c55e;}
+.glow-moderate{box-shadow:0 0 25px #facc15;}
+.glow-bad{box-shadow:0 0 25px #ef4444;}
+
+/* ✅ FIXED TOGGLE */
+.toggle-wrapper{
+margin:10px 0 15px;
+}
+
+.toggle{
+position:relative;
+width:220px;
+height:36px;
+margin:auto;
+background:#1f2937;
+border-radius:50px;
+display:flex;
+align-items:center;
+justify-content:space-between;
+padding:0 10px;
+cursor:pointer;
+}
+
+.toggle span{
+z-index:2;
+font-size:12px;
+}
+
+.toggle-slider{
+position:absolute;
+height:30px;
+width:50%;
+background:#22c55e;
+border-radius:50px;
+left:3px;
+top:3px;
+transition:0.3s;
+}
+
+input[type="checkbox"]{
+display:none;
+}
+
+input:checked + .toggle .toggle-slider{
+left:50%;
+background:#3b82f6;
+}
+
+/* MODAL */
+.modal{
+position:fixed;top:0;left:0;width:100%;height:100%;
+background:rgba(0,0,0,0.6);display:none;align-items:center;justify-content:center;
+}
+
+.modal-content{
+background:#1e293b;padding:20px;border-radius:12px;width:300px;max-height:400px;overflow:auto;
+}
+
+.close{
+cursor:pointer;margin-top:10px;background:red;color:white;padding:5px;border:none;
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h2>⚡ Transformer Oil Test</h2>
+<div class="subtitle">AI-assisted Oil Quality Analysis</div>
+
+<div id="status">⚪ Idle</div>
+
+<!-- ✅ FIXED TOGGLE -->
+<div class="toggle-wrapper">
+<input type="checkbox" id="modeToggle" checked>
+<label for="modeToggle" class="toggle">
+<span>Simulation</span>
+<span>Live</span>
+<div class="toggle-slider"></div>
+</label>
+</div>
+
+<select id="mode">
+<option value="heated">With Heating</option>
+<option value="normal">Without Heating</option>
+</select>
+
+<div class="btn-group">
+<button class="collect" onclick="collectData()">Scan</button>
+<button class="result" onclick="showResult()" disabled>Analyze</button>
+</div>
+
+<button class="history" onclick="openHistory()">History</button>
+
+<div id="output">Waiting for data...</div>
+
+</div>
+
+<!-- HISTORY MODAL -->
+<div class="modal" id="historyModal">
+<div class="modal-content">
+<h3>📜 History</h3>
+<div id="historyList"></div>
+<button class="close" onclick="closeHistory()">Close</button>
+</div>
+</div>
+
+<script>
+
+let lightValue=null;
+let historyData=[];
+const ESP32_URL="http://192.168.4.1/";
+
+// --------------------------
+function collectData(){
+
+let isSimulation = !document.getElementById("modeToggle").checked;
+let status=document.getElementById("status");
+
+document.querySelector(".result").disabled=true;
+
+document.getElementById("output").innerHTML="⏳ Processing<span id='dots'></span>";
+animateDots();
+
+if(isSimulation){
+status.innerHTML="🧪 Simulation Mode";
+
+setTimeout(()=>{
+lightValue=Math.floor(Math.random()*1200)+300;
+status.innerHTML="🟢 Simulation Ready";
+animateValue(0,lightValue,800);
+document.querySelector(".result").disabled=false;
+},800);
+
+}else{
+status.innerHTML="📡 Live Mode";
+
+fetch(ESP32_URL)
+.then(res=>res.text())
+.then(data=>{
+let match=data.match(/(\d{3,4})/);
+
+if(match){
+lightValue=parseFloat(match[0]);
+status.innerHTML="🟢 Live Data Ready";
+animateValue(0,lightValue,800);
+document.querySelector(".result").disabled=false;
+}else{
+status.innerHTML="🔴 Error";
+document.getElementById("output").innerHTML="Error reading!";
+}
+})
+.catch(()=>{
+status.innerHTML="🔴 ESP32 not connected";
+document.getElementById("output").innerHTML="Connection failed!";
+});
+}
+}
+
+// --------------------------
+function showResult(){
+
+if(lightValue===null){
+document.getElementById("output").innerHTML="Collect data first!";
+return;
+}
+
+let mode=document.getElementById("mode").value;
+let quality="",className="";
+
+if(mode==="heated"){
+if(lightValue>1150){quality="GOOD";className="good";}
+else if(lightValue>700){quality="MODERATE";className="moderate";}
+else{quality="BAD";className="bad";}
+}else{
+if(lightValue>700){quality="GOOD";className="good";}
+else if(lightValue>550){quality="BAD";className="bad";}
+else{quality="MODERATE";className="moderate";}
+}
+
+document.getElementById("output").innerHTML=
+"<div style='opacity:0.6;font-size:13px;'>Sensor Reading</div>"+
+"<div style='font-size:30px;font-weight:600;'>"+lightValue+"</div>"+
+"<div style='margin-top:8px;'>Quality: <span class='"+className+"'>"+quality+"</span></div>";
+
+let container=document.querySelector(".container");
+container.classList.remove("glow-good","glow-moderate","glow-bad");
+container.classList.add("glow-"+className);
+
+historyData.push({
+value:lightValue,
+quality:quality,
+time:new Date().toLocaleTimeString()
+});
+}
+
+// --------------------------
+function animateValue(start,end,duration){
+let startTime=null;
+function step(timestamp){
+if(!startTime)startTime=timestamp;
+let progress=timestamp-startTime;
+let value=Math.floor(start+(end-start)*(progress/duration));
+
+document.getElementById("output").innerHTML=
+"📡 Light Value: <b>"+value+"</b>";
+
+if(progress<duration){requestAnimationFrame(step);}
+}
+requestAnimationFrame(step);
+}
+
+// --------------------------
+function animateDots(){
+let dots=0;
+let interval=setInterval(()=>{
+let el=document.getElementById("dots");
+if(!el){clearInterval(interval);return;}
+dots=(dots+1)%4;
+el.innerHTML=".".repeat(dots);
+},400);
+}
+
+// --------------------------
+function openHistory(){
+let modal=document.getElementById("historyModal");
+let list=document.getElementById("historyList");
+
+list.innerHTML="";
+
+historyData.forEach(item=>{
+list.innerHTML+=`
+<div style="margin-bottom:10px;border-bottom:1px solid #444;padding-bottom:5px;">
+<b>${item.value}</b> → ${item.quality}<br>
+<span style="font-size:11px;opacity:0.6;">${item.time}</span>
+</div>`;
+});
+
+modal.style.display="flex";
+}
+
+function closeHistory(){
+document.getElementById("historyModal").style.display="none";
+}
+
+</script>
+
+</body>
+</html>
